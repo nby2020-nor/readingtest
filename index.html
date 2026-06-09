@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Reading Evaluator - My Family at Home</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .container {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 700px;
+            text-align: center;
+        }
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 5px;
+        }
+        .subtitle {
+            color: #7f8c8d;
+            margin-bottom: 20px;
+            font-size: 16px;
+        }
+        .text-to-read {
+            background-color: #eef2f3;
+            padding: 25px;
+            border-radius: 8px;
+            font-size: 20px;
+            font-weight: 500;
+            line-height: 1.8;
+            border-left: 5px solid #3498db;
+            margin-bottom: 25px;
+            text-align: left;
+            white-space: pre-line;
+        }
+        button {
+            background-color: #2ecc71;
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 18px;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.1);
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #27ae60;
+        }
+        button.recording {
+            background-color: #e74c3c;
+            animation: pulse 1.5s infinite;
+        }
+        button:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
+        .result-box {
+            margin-top: 30px;
+            padding: 20px;
+            border-radius: 8px;
+            background-color: #fff;
+            border: 1px solid #e0e0e0;
+            display: none;
+        }
+        .status {
+            font-weight: bold;
+            font-size: 20px;
+            margin-bottom: 15px;
+        }
+        .errors-count {
+            color: #e74c3c;
+            font-size: 22px;
+            font-weight: bold;
+            background: #fdf2f2;
+            padding: 10px;
+            border-radius: 6px;
+            display: inline-block;
+            margin-bottom: 20px;
+        }
+        .comparison {
+            font-size: 18px;
+            text-align: left;
+            background: #f9f9f9;
+            padding: 15px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+            line-height: 1.8;
+        }
+        .word-correct {
+            color: #2ecc71;
+            font-weight: bold;
+        }
+        .word-wrong {
+            color: #e74c3c;
+            text-decoration: line-through;
+            font-weight: bold;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>English Reading Evaluator</h1>
+    <div class="subtitle">Read the text below out loud after clicking the button</div>
+    
+    <div class="text-to-read" id="originalText">My family lives in a small house. It’s simple but pretty. It has a large garden. I like to work in the garden but my sister hates to work in the garden. She prefers to read. She reads in the morning, in the afternoon and at night.
+I give all of the vegetables to mom and dad. They like to cook in our small kitchen. I eat any vegetable but my sister eats only a few.
+My family always eats breakfast and dinner together. We talk. We laugh. Then my sister washes the dishes.
+At night dad likes to listen to music. Mom works on the computer. I watch television. And my sister reads. Soon we go to bed. My parents go to bed late but my sister and I go to bed early. I’m ready to go to sleep but my sister wants to keep reading.</div>
+
+    <button id="recordBtn">Start Recording & Reading</button>
+
+    <div class="result-box" id="resultBox">
+        <div class="status" id="statusMessage"></div>
+        <div class="errors-count" id="errorsCount"></div>
+        <div class="comparison" id="comparisonText"></div>
+    </div>
+</div>
+
+<script>
+    const originalTextElement = document.getElementById('originalText');
+    const recordBtn = document.getElementById('recordBtn');
+    const resultBox = document.getElementById('resultBox');
+    const statusMessage = document.getElementById('statusMessage');
+    const errorsCount = document.getElementById('errorsCount');
+    const comparisonText = document.getElementById('comparisonText');
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    
+    if (!SpeechRecognition) {
+        alert("Sorry, your browser does not support Speech Recognition. Please use Google Chrome or Microsoft Edge.");
+        recordBtn.disabled = true;
+    } else {
+        const recognition = new SpeechRecognition();
+        recognition.lang = 'en-US';
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        // تفعيل الوضع المستمر لأن النص طويل ويحتاج وقت للقراءة
+        recognition.continuous = true; 
+
+        let isRecording = false;
+        let finalTranscript = "";
+
+        recordBtn.addEventListener('click', () => {
+            if (!isRecording) {
+                finalTranscript = "";
+                recognition.start();
+            } else {
+                recognition.stop();
+            }
+        });
+
+        recognition.onstart = () => {
+            isRecording = true;
+            recordBtn.innerText = "Recording... Click to Stop & Evaluate";
+            recordBtn.classList.add('recording');
+            resultBox.style.display = 'none';
+        };
+
+        recognition.onresult = (event) => {
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                if (event.results[i].isFinal) {
+                    finalTranscript += event.results[i][0].transcript + " ";
+                }
+            }
+        };
+
+        recognition.onend = () => {
+            isRecording = false;
+            recordBtn.innerText = "Start Recording & Reading";
+            recordBtn.classList.remove('recording');
+            if(finalTranscript.trim() !== "") {
+                analyzeReading(originalTextElement.innerText, finalTranscript);
+            } else {
+                statusMessage.innerText = "No speech detected. Please try again.";
+                statusMessage.style.color = "#e74c3c";
+                resultBox.style.display = 'block';
+            }
+        };
+
+        recognition.onerror = (event) => {
+            console.error(event.error);
+        };
+    }
+
+    // دالة تنظيف الكلمات الفردية للمقارنة العادلة
+    function cleanWord(word) {
+        return word.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()’']/g, "").trim();
+    }
+
+    function analyzeReading(original, student) {
+        // تقسيم النص الأصلي مع الحفاظ على علامات الترقيم من أجل العرض النهائي
+        const origWords = original.match(/\S+/g) || [];
+        const studentWords = student.match(/\S+/g) || [];
+        
+        // تحويل كلمات الطالب إلى مصفوفة نظيفة للمقارنة السريعة
+        const cleanStudentWords = studentWords.map(w => cleanWord(w));
+
+        let errors = 0;
+        let highlightedHtml = "";
+        let studentIdx = 0;
+
+        // مواءمة ذكية لمقارنة الكلمات وحساب الأخطاء بشكل أدق في النصوص الطويلة
+        origWords.forEach((origWord) => {
+            const cleanOrig = cleanWord(origWord);
+            
+            // البحث عن الكلمة الأصلية في نطاق الكلمات القريبة التي نطقها الطالب لتفادي إزاحة المؤشر عند الخطأ
+            let found = false;
+            let lookAhead = Math.min(studentIdx + 4, cleanStudentWords.length);
+            
+            for (let i = studentIdx; i < lookAhead; i++) {
+                if (cleanStudentWords[i] === cleanOrig) {
+                    studentIdx = i + 1;
+                    found = true;
+                    break;
+                }
+            }
+
+            if (found) {
+                highlightedHtml += `<span class="word-correct">${origWord}</span> `;
+            } else {
+                errors++;
+                highlightedHtml += `<span class="word-wrong">${origWord}</span> `;
+            }
+        });
+
+        // عرض النتائج
+        statusMessage.innerText = "Analysis Completed!";
+        statusMessage.style.color = "#2c3e50";
+        
+        errorsCount.innerText = `Total Errors: ${errors} / ${origWords.length} words`;
+        
+        comparisonText.innerHTML = `
+            <strong>Your Reading Results:</strong><br><br>
+            ${highlightedHtml}
+            <br><br>
+            <small style="color: #7f8c8d;">* Green words were read correctly. Red words with a strikethrough were missed or mispronounced.</small>
+        `;
+        
+        resultBox.style.display = 'block';
+    }
+</script>
+
+</body>
+</html>
